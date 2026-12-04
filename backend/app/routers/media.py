@@ -6,6 +6,8 @@ from sqlmodel import Session
 from app.db.database import engine, get_session
 from app.db import crud
 from app.core.nfo import read_nfo
+from app.core.episodes import infer_episode_numbers
+from app.core.scanner import VIDEO_EXT
 
 router = APIRouter(prefix="/media", tags=["media"])
 
@@ -65,9 +67,38 @@ def list_episodes(media_id: int, session: Session = Depends(get_session)):
     media = crud.media_get(session, media_id)
     if not media:
         raise HTTPException(404, "Media not found")
-    if media.scrape_status not in {"confirmed", "partial"}:
-        raise HTTPException(400, "Media is not confirmed")
     entry = crud.entry_get(session, media.entry_id)
     if entry.media_type != "tv":
         raise HTTPException(400, "Not a TV entry")
-    return json.loads(media.scrape_detail) if media.scrape_detail else []
+    detail = json.loads(media.scrape_detail) if media.scrape_detail else []
+    return _episode_rows(Path(entry.link_path) / media.source_name, detail)
+
+
+def _episode_rows(link_dir: Path, detail: list[dict]) -> list[dict]:
+    """One row per video file on disk, filled in from the scrape result.
+
+    Files the scrape never recorded (linked in later) come back as 'pending',
+    with season/episode inferred from the file name.
+    """
+    if not link_dir.is_dir():
+        return detail
+    files = sorted(
+        f for f in link_dir.rglob("*")
+        if f.is_file() and f.suffix.lower() in VIDEO_EXT
+    )
+    by_file = {item["file"]: item for item in detail}
+    unrecorded = [f for f in files if str(f.relative_to(link_dir)) not in by_file]
+    # Infer over all files so the sequence fallback sees the same set a scrape would
+    inferred = infer_episode_numbers(files, link_dir) if unrecorded else {}
+    rows = []
+    for f in files:
+        rel = str(f.relative_to(link_dir))
+        if rel in by_file:
+            rows.append(by_file[rel])
+            continue
+        season, episode = inferred.get(f, (None, None))
+        rows.append({
+            "file": rel, "season": season, "episode": episode,
+            "status": "pending", "title": None, "aired": None,
+        })
+    return rows

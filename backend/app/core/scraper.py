@@ -311,6 +311,10 @@ def generate_episode_nfos(
                 ep_data = fetch_tmdb_episode(tmdb_id, season, episode, language, proxy)
             except httpx.HTTPError as e:
                 result.warnings.append(f"Failed to fetch TMDB data for {rel}: {e}")
+                result.scrape_detail.append({
+                    "file": str(rel), "season": season, "episode": episode,
+                    "status": "fetch_failed", "title": None, "aired": None,
+                })
                 continue
             path = write_episode_nfo(video_file, ep_data)
             result.generated.append(path)

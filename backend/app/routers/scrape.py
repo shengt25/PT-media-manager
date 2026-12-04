@@ -28,6 +28,14 @@ def _delete_generated_files(media):
             p.unlink()
 
 
+def _status_after_scrape(scrape_detail: list[dict]) -> str:
+    # Episodes whose TMDB request failed still need scraping: stay partial so
+    # "Scrape updates" can retry them.
+    if any(item["status"] == "fetch_failed" for item in scrape_detail):
+        return "partial"
+    return "confirmed"
+
+
 def _run_scrape_job(media_id: int, tmdb_id: int, language: str, image_language: str | None, overwrite: bool = False):
     progress = _progress[media_id]
     try:
@@ -86,7 +94,7 @@ def _run_scrape_job(media_id: int, tmdb_id: int, language: str, image_language: 
                 progress["warnings"] = episode_result.warnings
 
             media.tmdb_id = tmdb_id
-            media.scrape_status = "confirmed"
+            media.scrape_status = _status_after_scrape(scrape_detail)
             media.scrape_language = language
             media.image_language = image_language or language
             if thumb_path:
@@ -122,9 +130,10 @@ def _run_sync_episodes_job(media_id: int):
             detail_by_file = {item["file"]: item for item in existing_detail}
             for item in episode_result.scrape_detail:
                 detail_by_file[item["file"]] = item
-            media.scrape_detail = json.dumps(list(detail_by_file.values()))
+            merged_detail = list(detail_by_file.values())
+            media.scrape_detail = json.dumps(merged_detail)
 
-            media.scrape_status = "confirmed"
+            media.scrape_status = _status_after_scrape(merged_detail)
             crud.media_update(session, media)
             progress["warnings"] = episode_result.warnings
     except httpx.HTTPError as e:
