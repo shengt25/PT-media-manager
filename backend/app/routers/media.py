@@ -67,8 +67,6 @@ def list_episodes(media_id: int, session: Session = Depends(get_session)):
     media = crud.media_get(session, media_id)
     if not media:
         raise HTTPException(404, "Media not found")
-    if media.scrape_status not in {"confirmed", "partial"}:
-        raise HTTPException(400, "Media is not confirmed")
     entry = crud.entry_get(session, media.entry_id)
     if entry.media_type != "tv":
         raise HTTPException(400, "Not a TV entry")

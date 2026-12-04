@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
+import { CircleAlert } from 'lucide-react'
 import { type Media, type Episode, listEpisodes } from '@/api/media'
 import { type Entry } from '@/api/entries'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { ScrapeModal } from './ScrapeModal'
 import { RescrapeDialog } from './RescrapeDialog'
 
@@ -48,6 +50,7 @@ function EpisodeList({ mediaId }: { mediaId: number }) {
   ].join(' · ')
 
   return (
+    <TooltipProvider>
     <div className="mt-4 pt-4 border-t space-y-3">
       <p className="text-xs text-muted-foreground">{summary}</p>
       {seasons.map(s => (
@@ -75,31 +78,53 @@ function EpisodeList({ mediaId }: { mediaId: number }) {
         </div>
       )}
     </div>
+    </TooltipProvider>
   )
 }
 
-const STATUS_LABEL: Partial<Record<Episode['status'], { text: string; className: string }>> = {
-  pending: { text: 'Not scraped', className: 'text-muted-foreground italic' },
-  fetch_failed: { text: 'Fetch failed', className: 'text-red-700 dark:text-red-300' },
-  no_tmdb_data: { text: 'No TMDB data', className: 'text-amber-700 dark:text-amber-300' },
+// Why a file still shows its file name, and what to do about it
+const STATUS_HINT: Partial<Record<Episode['status'], { text: string; className: string }>> = {
+  pending: {
+    text: 'Not scraped yet',
+    className: 'text-muted-foreground',
+  },
+  fetch_failed: {
+    text: 'TMDB request failed. Retry with Scrape updates.',
+    className: 'text-red-600 dark:text-red-400',
+  },
+  no_tmdb_data: {
+    text: 'TMDB has no data for this episode. Check the season and episode number.',
+    className: 'text-amber-600 dark:text-amber-400',
+  },
+  unidentified: {
+    text: 'No season or episode number found in the file name.',
+    className: 'text-amber-600 dark:text-amber-400',
+  },
 }
 
 function EpisodeRow({ episode: e }: { episode: Episode }) {
-  const label = STATUS_LABEL[e.status]
+  const hint = STATUS_HINT[e.status]
   const fileName = e.file.split('/').pop() ?? e.file
   return (
     <div className="flex items-baseline gap-2 py-0.5 text-sm">
       <span className="text-muted-foreground w-8 shrink-0 font-mono text-xs">
         {e.episode != null && `E${String(e.episode).padStart(2, '0')}`}
       </span>
-      {label ? (
-        <span className={`flex-1 min-w-0 truncate text-xs ${label.className}`}>{label.text}</span>
+      {e.status === 'matched' ? (
+        <span className="flex-1 min-w-0 truncate" title={e.file}>{e.title ?? '-'}</span>
       ) : (
-        <span className="flex-1 min-w-0 truncate">{e.season != null ? (e.title ?? '-') : ''}</span>
+        <span className="flex-1 min-w-0 truncate font-mono text-xs text-muted-foreground" title={e.file}>
+          {fileName}
+        </span>
       )}
-      <span className="flex-1 min-w-0 truncate font-mono text-xs text-muted-foreground" title={e.file}>
-        {fileName}
-      </span>
+      {hint && (
+        <Tooltip>
+          <TooltipTrigger aria-label={hint.text} className="shrink-0 self-center rounded-full">
+            <CircleAlert className={`size-3.5 ${hint.className}`} />
+          </TooltipTrigger>
+          <TooltipContent side="left">{hint.text}</TooltipContent>
+        </Tooltip>
+      )}
     </div>
   )
 }
@@ -208,6 +233,8 @@ export function DetailPanel({ media, entry, onRefresh }: Props) {
           <div className="flex gap-2 mt-6">
             <Button onClick={() => { setScrapeMode('confirm'); setScrapeOpen(true) }}>Scrape</Button>
           </div>
+
+          {isTV && <EpisodeList key={episodeKey} mediaId={media.id} />}
         </div>
       )}
 
