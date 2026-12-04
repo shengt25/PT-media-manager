@@ -29,17 +29,27 @@ function EpisodeList({ mediaId }: { mediaId: number }) {
 
   if (loading) return <p className="text-xs text-muted-foreground py-2">Loading episodes…</p>
   if (entries.length === 0) return (
-    <p className="text-xs text-muted-foreground py-2">
-      No episode data. Click Re-scrape → Full re-scrape to generate.
-    </p>
+    <p className="text-xs text-muted-foreground py-2">No video files found.</p>
   )
 
   const identified = entries.filter(e => e.season != null)
   const unidentified = entries.filter(e => e.season == null)
   const seasons = [...new Set(identified.map(e => e.season as number))].sort((a, b) => a - b)
 
+  const counts = [
+    [entries.filter(e => e.status === 'pending').length, 'not scraped'],
+    [entries.filter(e => e.status === 'fetch_failed').length, 'fetch failed'],
+    [entries.filter(e => e.status === 'no_tmdb_data').length, 'no TMDB data'],
+    [unidentified.length, 'unidentified'],
+  ] as const
+  const summary = [
+    `${entries.length} files`,
+    ...counts.filter(([n]) => n > 0).map(([n, label]) => `${n} ${label}`),
+  ].join(' · ')
+
   return (
     <div className="mt-4 pt-4 border-t space-y-3">
+      <p className="text-xs text-muted-foreground">{summary}</p>
       {seasons.map(s => (
         <div key={s}>
           <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
@@ -49,21 +59,7 @@ function EpisodeList({ mediaId }: { mediaId: number }) {
             {identified
               .filter(e => e.season === s)
               .sort((a, b) => (a.episode ?? 0) - (b.episode ?? 0))
-              .map(e => (
-                <div key={`${e.season}-${e.episode}`} className="flex items-baseline gap-2 py-0.5 text-sm">
-                  <span className="text-muted-foreground w-8 shrink-0 font-mono text-xs">
-                    E{String(e.episode).padStart(2, '0')}
-                  </span>
-                  {e.status === 'no_tmdb_data' ? (
-                    <span className="flex-1 text-xs text-amber-700 dark:text-amber-300">No TMDB data</span>
-                  ) : (
-                    <span className="flex-1 truncate">{e.title ?? '-'}</span>
-                  )}
-                  {e.aired && (
-                    <span className="text-xs text-muted-foreground shrink-0">{e.aired}</span>
-                  )}
-                </div>
-              ))}
+              .map(e => <EpisodeRow key={e.file} episode={e} />)}
           </div>
           <Separator className="mt-2" />
         </div>
@@ -74,14 +70,36 @@ function EpisodeList({ mediaId }: { mediaId: number }) {
             Unidentified files
           </p>
           <div className="space-y-0.5">
-            {unidentified.map(e => (
-              <div key={e.file} className="py-0.5 truncate font-mono text-xs text-muted-foreground">
-                {e.file}
-              </div>
-            ))}
+            {unidentified.map(e => <EpisodeRow key={e.file} episode={e} />)}
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+const STATUS_LABEL: Partial<Record<Episode['status'], { text: string; className: string }>> = {
+  pending: { text: 'Not scraped', className: 'text-muted-foreground italic' },
+  fetch_failed: { text: 'Fetch failed', className: 'text-red-700 dark:text-red-300' },
+  no_tmdb_data: { text: 'No TMDB data', className: 'text-amber-700 dark:text-amber-300' },
+}
+
+function EpisodeRow({ episode: e }: { episode: Episode }) {
+  const label = STATUS_LABEL[e.status]
+  const fileName = e.file.split('/').pop() ?? e.file
+  return (
+    <div className="flex items-baseline gap-2 py-0.5 text-sm">
+      <span className="text-muted-foreground w-8 shrink-0 font-mono text-xs">
+        {e.episode != null && `E${String(e.episode).padStart(2, '0')}`}
+      </span>
+      {label ? (
+        <span className={`flex-1 min-w-0 truncate text-xs ${label.className}`}>{label.text}</span>
+      ) : (
+        <span className="flex-1 min-w-0 truncate">{e.season != null ? (e.title ?? '-') : ''}</span>
+      )}
+      <span className="flex-1 min-w-0 truncate font-mono text-xs text-muted-foreground" title={e.file}>
+        {fileName}
+      </span>
     </div>
   )
 }
@@ -95,7 +113,7 @@ export function DetailPanel({ media, entry, onRefresh }: Props) {
 
   if (!media || !entry) {
     return (
-      <aside className="w-96 shrink-0 border-l p-5 text-muted-foreground text-sm max-lg:h-56 max-lg:w-full max-lg:border-l-0 max-lg:border-t">
+      <aside className="h-full w-full p-5 text-muted-foreground text-sm">
         Select a media item from the list.
       </aside>
     )
@@ -118,7 +136,7 @@ export function DetailPanel({ media, entry, onRefresh }: Props) {
   }
 
   return (
-    <aside className="w-96 shrink-0 overflow-y-auto border-l p-5 max-lg:h-72 max-lg:w-full max-lg:border-l-0 max-lg:border-t">
+    <aside className="h-full w-full overflow-y-auto p-5">
       {isScraped && metadata ? (
         <div className="space-y-4">
           <div className="flex gap-3">

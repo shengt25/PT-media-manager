@@ -69,3 +69,46 @@ def test_existing_season_artwork_is_included_in_generated_files(tmp_path, monkey
     generated = scraper.download_season_artwork(str(tmp_path), "Show", 99, {1}, "zh-CN")
 
     assert generated == [str(poster)]
+
+
+def test_fetch_failure_is_recorded_in_scrape_detail(tmp_path, monkeypatch):
+    import httpx
+
+    _disable_network(monkeypatch)
+    base = tmp_path / "Show"
+    base.mkdir()
+    (base / "Show.S01E01.mkv").touch()
+
+    def fail(*args, **kwargs):
+        raise httpx.ConnectError("boom")
+
+    monkeypatch.setattr(scraper, "fetch_tmdb_episode", fail)
+
+    result = scraper.generate_episode_nfos(str(tmp_path), "Show", 99)
+
+    assert result.scrape_detail == [{
+        "file": "Show.S01E01.mkv", "season": 1, "episode": 1,
+        "status": "fetch_failed", "title": None, "aired": None,
+    }]
+
+
+def test_episode_rows_list_every_video_file_on_disk(tmp_path):
+    from app.routers.media import _episode_rows
+
+    (tmp_path / "Show.S01E01.mkv").touch()
+    (tmp_path / "Show.S01E02.mkv").touch()
+    (tmp_path / "Show.S01E01.nfo").touch()
+    detail = [
+        {"file": "Show.S01E01.mkv", "season": 1, "episode": 1,
+         "status": "matched", "title": "One", "aired": None},
+        {"file": "Gone.S01E09.mkv", "season": 1, "episode": 9,
+         "status": "matched", "title": "Deleted", "aired": None},
+    ]
+
+    rows = _episode_rows(tmp_path, detail)
+
+    assert rows == [
+        detail[0],
+        {"file": "Show.S01E02.mkv", "season": 1, "episode": 2,
+         "status": "pending", "title": None, "aired": None},
+    ]

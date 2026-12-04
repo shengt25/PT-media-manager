@@ -20,7 +20,7 @@ export interface Episode {
   file: string
   season: number | null
   episode: number | null
-  status: 'matched' | 'no_tmdb_data' | 'unidentified'
+  status: 'matched' | 'no_tmdb_data' | 'unidentified' | 'fetch_failed' | 'pending'
   title: string | null
   aired: string | null
 }
