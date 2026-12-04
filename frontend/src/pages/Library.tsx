@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { ScanQueue } from '@/components/ScanQueue'
 import { MediaList } from '@/components/MediaList'
 import { DetailPanel } from '@/components/DetailPanel'
+import { ResizablePanel } from '@/components/ResizablePanel'
 
 export function Library() {
   const [entries, setEntries] = useState<Entry[]>([])
@@ -139,11 +140,13 @@ export function Library() {
           )}
         </div>
 
-        <DetailPanel
-          media={selectedMedia}
-          entry={selectedEntry}
-          onRefresh={handleRefresh}
-        />
+        <ResizablePanel>
+          <DetailPanel
+            media={selectedMedia}
+            entry={selectedEntry}
+            onRefresh={handleRefresh}
+          />
+        </ResizablePanel>
       </div>
     </div>
   )
