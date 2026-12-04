@@ -95,8 +95,8 @@ def test_fetch_failure_is_recorded_in_scrape_detail(tmp_path, monkeypatch):
 def test_episode_rows_list_every_video_file_on_disk(tmp_path):
     from app.routers.media import _episode_rows
 
-    (tmp_path / "Show.S01E01.mkv").touch()
-    (tmp_path / "Show.S01E02.mkv").touch()
+    (tmp_path / "Show.S01E01.mkv").write_bytes(b"x" * 10)
+    (tmp_path / "Show.S01E02.mkv").write_bytes(b"x" * 20)
     (tmp_path / "Show.S01E01.nfo").touch()
     detail = [
         {"file": "Show.S01E01.mkv", "season": 1, "episode": 1,
@@ -108,7 +108,7 @@ def test_episode_rows_list_every_video_file_on_disk(tmp_path):
     rows = _episode_rows(tmp_path, detail)
 
     assert rows == [
-        detail[0],
+        {**detail[0], "size": 10},
         {"file": "Show.S01E02.mkv", "season": 1, "episode": 2,
-         "status": "pending", "title": None, "aired": None},
+         "status": "pending", "title": None, "aired": None, "size": 20},
     ]
