@@ -23,6 +23,7 @@ export interface Episode {
   status: 'matched' | 'no_tmdb_data' | 'unidentified' | 'fetch_failed' | 'pending'
   title: string | null
   aired: string | null
+  size?: number  // bytes; absent only when the show's link dir is gone
 }
 
 export const listMedia = (entryId: number) =>

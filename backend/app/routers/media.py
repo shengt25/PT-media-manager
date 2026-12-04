@@ -78,7 +78,9 @@ def _episode_rows(link_dir: Path, detail: list[dict]) -> list[dict]:
     """One row per video file on disk, filled in from the scrape result.
 
     Files the scrape never recorded (linked in later) come back as 'pending',
-    with season/episode inferred from the file name.
+    with season/episode inferred from the file name. Every row carries the
+    file's size in bytes, so a client can size a partial (e.g. one season)
+    transfer.
     """
     if not link_dir.is_dir():
         return detail
@@ -93,12 +95,13 @@ def _episode_rows(link_dir: Path, detail: list[dict]) -> list[dict]:
     rows = []
     for f in files:
         rel = str(f.relative_to(link_dir))
+        size = f.stat().st_size
         if rel in by_file:
-            rows.append(by_file[rel])
+            rows.append({**by_file[rel], "size": size})
             continue
         season, episode = inferred.get(f, (None, None))
         rows.append({
             "file": rel, "season": season, "episode": episode,
-            "status": "pending", "title": None, "aired": None,
+            "status": "pending", "title": None, "aired": None, "size": size,
         })
     return rows
