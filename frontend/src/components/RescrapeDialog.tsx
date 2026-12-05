@@ -1,73 +1,47 @@
 import { useState } from 'react'
+import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { syncEpisodes, type ScrapeProgress } from '@/api/scrape'
+import { syncEpisodes } from '@/api/scrape'
 import { type Media } from '@/api/media'
 import { type Entry } from '@/api/entries'
 import { Button } from '@/components/ui/button'
-import { Progress } from '@/components/ui/progress'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { API_BASE } from '@/api/client'
 import { BACKGROUND_SCRAPE_NOTICE } from '@/lib/status'
+import { trackScrape, useScrapeJob } from '@/lib/scrapeJobs'
+import { ScrapeProgressBar } from './ScrapeProgressBar'
 
 interface Props {
   open: boolean
-  media: Media | null
-  entry: Entry | null
+  media: Media
+  entry: Entry
   onClose: () => void
   onFullRescrape: () => void   // opens ScrapeModal
   onSynced: () => void         // after sync-episodes completes
 }
 
 export function RescrapeDialog({ open, media, entry, onClose, onFullRescrape, onSynced }: Props) {
-  const [syncing, setSyncing] = useState(false)
-  const [progress, setProgress] = useState<ScrapeProgress | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const job = useScrapeJob(media.id)
+  const busy = submitting || job.active
+  const canSync = entry.media_type === 'tv' && media.scrape_status === 'partial'
 
   async function handleSync() {
-    if (!media) return
-    setSyncing(true)
-    setProgress(null)
+    setSubmitting(true)
     try {
       await syncEpisodes(media.id)
+      trackScrape(media.id, onSynced, 'Sync complete')
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : String(e))
-      setSyncing(false)
-      return
-    }
-
-    const es = new EventSource(`${API_BASE}/scrape/${media.id}/progress`, { withCredentials: true })
-    es.onmessage = ev => {
-      const state: ScrapeProgress = JSON.parse(ev.data)
-      setProgress(state)
-      if (!state.done) return
-      es.close()
-      if (state.error) {
-        toast.error(state.error)
-      } else {
-        toast.success('Sync complete')
-        for (const warning of state.warnings) {
-          toast.warning(warning)
-        }
-        onSynced()
-      }
-      setSyncing(false)
-    }
-    es.onerror = () => {
-      es.close()
-      toast.error('Lost connection to scrape progress')
-      setSyncing(false)
+    } finally {
+      setSubmitting(false)
     }
   }
 
-  // Closing does not cancel the sync: the backend job runs to the end, and this
-  // component stays mounted, so the stream still reports the result.
+  // Closing does not cancel: the job runs on the server and is still followed
   function handleClose() {
-    if (syncing) toast(BACKGROUND_SCRAPE_NOTICE)
+    if (job.active) toast(BACKGROUND_SCRAPE_NOTICE)
     onClose()
   }
-
-  if (!media || !entry) return null
-  const isTV = entry.media_type === 'tv'
-  const canSync = isTV && media.scrape_status === 'partial'
 
   return (
     <Dialog open={open} onOpenChange={v => !v && handleClose()}>
@@ -80,25 +54,21 @@ export function RescrapeDialog({ open, media, entry, onClose, onFullRescrape, on
               : 'This will delete all generated files and re-scrape.'}
           </DialogDescription>
         </DialogHeader>
-        {canSync && syncing && (
-          <div className="space-y-1">
-            <Progress value={progress?.total ? (progress.current / progress.total) * 100 : null} />
-            <p className="text-xs text-muted-foreground">
-              {progress?.total ? `Scraping… ${progress.current}/${progress.total}` : 'Starting…'}
-            </p>
-          </div>
-        )}
+        {job.active && <ScrapeProgressBar progress={job.progress} />}
         <div className="grid gap-2">
           {canSync && (
-            <Button variant="outline" className="h-auto flex-col items-start gap-0.5 py-2 text-left" disabled={syncing} onClick={handleSync}>
-              {syncing ? 'Scraping…' : 'Incremental scrape'}
+            <Button variant="outline" className="h-auto flex-col items-start gap-0.5 py-2 text-left" disabled={busy} onClick={handleSync}>
+              <span className="flex items-center gap-1.5">
+                {busy && <Loader2 className="animate-spin" />}
+                {busy ? 'In progress' : 'Incremental scrape'}
+              </span>
               <span className="text-xs font-normal text-muted-foreground">Only fetch episodes that are new or missing</span>
             </Button>
           )}
           <Button
             variant="destructive"
             className="h-auto flex-col items-start gap-0.5 py-2 text-left"
-            disabled={syncing}
+            disabled={busy}
             onClick={() => { onClose(); onFullRescrape() }}
           >
             Full re-scrape

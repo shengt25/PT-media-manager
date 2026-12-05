@@ -2,7 +2,7 @@ import asyncio
 import json
 import httpx
 from pathlib import Path
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlmodel import Session
 from pydantic import BaseModel
@@ -11,11 +11,9 @@ from app.db import crud
 from app.core.scraper import ArtworkDownloadError, describe_http_error, search_tmdb, fetch_tmdb_detail, fetch_tmdb_poster_path, download_artwork, download_poster_thumbnail, generate_episode_nfos
 from app.core.nfo import write_movie_nfo, write_tvshow_nfo
 from app.core.scanner import find_main_video_stem
+from app.core.jobs import Progress, queue
 
 router = APIRouter(prefix="/scrape", tags=["scrape"])
-
-# In-memory per-media scrape progress. Single-process deployment only.
-_progress: dict[int, dict] = {}
 
 
 def _delete_generated_files(media):
@@ -36,12 +34,18 @@ def _status_after_scrape(scrape_detail: list[dict]) -> str:
     return "confirmed"
 
 
-def _run_scrape_job(media_id: int, tmdb_id: int, language: str, image_language: str | None, overwrite: bool = False):
-    progress = _progress[media_id]
+def _run_scrape_job(
+    progress: Progress, media_id: int, tmdb_id: int, language: str, image_language: str | None,
+    rescrape: bool = False,
+):
     try:
         with Session(engine) as session:
             media = crud.media_get(session, media_id)
             entry = crud.entry_get(session, media.entry_id)
+            if rescrape:
+                # Only now, with the job at the front of the queue: deleting at
+                # request time would pull files from under a job still running.
+                _delete_generated_files(media)
             proxy = crud.get_app_settings(session).tmdb_proxy
             tmdb_data = fetch_tmdb_detail(tmdb_id, entry.media_type, language, image_language, proxy)
 
@@ -87,7 +91,7 @@ def _run_scrape_job(media_id: int, tmdb_id: int, language: str, image_language: 
                 episode_result = generate_episode_nfos(
                     entry.link_path, media.source_name, tmdb_id, language, proxy,
                     on_progress=lambda i, t: progress.update(current=i, total=t),
-                    overwrite=overwrite,
+                    overwrite=rescrape,
                 )
                 generated.extend(episode_result.generated)
                 scrape_detail = episode_result.scrape_detail
@@ -108,12 +112,9 @@ def _run_scrape_job(media_id: int, tmdb_id: int, language: str, image_language: 
         progress["error"] = describe_http_error(e)
     except Exception as e:
         progress["error"] = str(e)
-    finally:
-        progress["done"] = True
 
 
-def _run_sync_episodes_job(media_id: int):
-    progress = _progress[media_id]
+def _run_sync_episodes_job(progress: Progress, media_id: int):
     try:
         with Session(engine) as session:
             media = crud.media_get(session, media_id)
@@ -140,8 +141,6 @@ def _run_sync_episodes_job(media_id: int):
         progress["error"] = describe_http_error(e)
     except Exception as e:
         progress["error"] = str(e)
-    finally:
-        progress["done"] = True
 
 
 @router.get("/poster")
@@ -151,11 +150,35 @@ def get_poster(tmdb_id: int, media_type: str, language: str = "en-US", session: 
     return {"poster_path": path}
 
 
+_NO_JOB = {
+    "state": "done", "current": 0, "total": None, "ahead": 0, "done": True,
+    "cancelled": False, "warnings": [], "error": "No scrape in progress",
+}
+
+
+@router.get("/queue")
+def get_queue():
+    return queue.overview()
+
+
+@router.delete("/queue")
+def cancel_queue():
+    return {"cancelled": queue.cancel_waiting()}
+
+
+@router.get("/{media_id}/status")
+def scrape_status(media_id: int):
+    """The latest job for this media item, or null if it never had one."""
+    return queue.status(media_id)
+
+
 @router.get("/{media_id}/progress")
 async def scrape_progress(media_id: int):
+    # Follows the media item's latest job, so a stream opened for a job that
+    # was replaced while waiting carries on with its replacement.
     async def stream():
         while True:
-            state = _progress.get(media_id, {"current": 0, "total": None, "done": True, "warnings": [], "error": "No scrape in progress"})
+            state = queue.status(media_id) or _NO_JOB
             yield f"data: {json.dumps(state)}\n\n"
             if state["done"]:
                 return
@@ -185,43 +208,32 @@ class ConfirmRequest(BaseModel):
     image_language: str | None = None
 
 
-@router.post("/{media_id}/confirm")
-def confirm(media_id: int, data: ConfirmRequest, background_tasks: BackgroundTasks, session: Session = Depends(get_session)):
+def _submit_scrape(media_id: int, data: ConfirmRequest, session: Session, rescrape: bool):
     media = crud.media_get(session, media_id)
     if not media:
         raise HTTPException(404, "Media not found")
     entry = crud.entry_get(session, media.entry_id)
-    _progress[media_id] = {
-        "current": 0,
-        "total": None if entry.media_type == "tv" else 1,
-        "done": False,
-        "warnings": [],
-        "error": None,
-    }
-    background_tasks.add_task(_run_scrape_job, media_id, data.tmdb_id, data.language, data.image_language)
-    return {"status": "started"}
+
+    def run(progress: Progress):
+        progress["total"] = None if entry.media_type == "tv" else 1
+        _run_scrape_job(progress, media_id, data.tmdb_id, data.language, data.image_language, rescrape)
+
+    job = queue.submit(media_id, "rescrape" if rescrape else "scrape", media.source_name, run)
+    return queue.status(job.media_id)
+
+
+@router.post("/{media_id}/confirm")
+def confirm(media_id: int, data: ConfirmRequest, session: Session = Depends(get_session)):
+    return _submit_scrape(media_id, data, session, rescrape=False)
 
 
 @router.post("/{media_id}/rescrape")
-def rescrape(media_id: int, data: ConfirmRequest, background_tasks: BackgroundTasks, session: Session = Depends(get_session)):
-    media = crud.media_get(session, media_id)
-    if not media:
-        raise HTTPException(404, "Media not found")
-    entry = crud.entry_get(session, media.entry_id)
-    _delete_generated_files(media)
-    _progress[media_id] = {
-        "current": 0,
-        "total": None if entry.media_type == "tv" else 1,
-        "done": False,
-        "warnings": [],
-        "error": None,
-    }
-    background_tasks.add_task(_run_scrape_job, media_id, data.tmdb_id, data.language, data.image_language, True)
-    return {"status": "started"}
+def rescrape(media_id: int, data: ConfirmRequest, session: Session = Depends(get_session)):
+    return _submit_scrape(media_id, data, session, rescrape=True)
 
 
 @router.post("/{media_id}/sync-episodes")
-def sync_episodes(media_id: int, background_tasks: BackgroundTasks, session: Session = Depends(get_session)):
+def sync_episodes(media_id: int, session: Session = Depends(get_session)):
     media = crud.media_get(session, media_id)
     if not media:
         raise HTTPException(404, "Media not found")
@@ -234,6 +246,5 @@ def sync_episodes(media_id: int, background_tasks: BackgroundTasks, session: Ses
         raise HTTPException(400, "Media has no TMDB id")
     if not media.scrape_language:
         raise HTTPException(400, "Media has no saved scrape language. Run Full re-scrape first.")
-    _progress[media_id] = {"current": 0, "total": None, "done": False, "warnings": [], "error": None}
-    background_tasks.add_task(_run_sync_episodes_job, media_id)
-    return {"status": "started"}
+    job = queue.submit(media_id, "sync", media.source_name, lambda progress: _run_sync_episodes_job(progress, media_id))
+    return queue.status(job.media_id)

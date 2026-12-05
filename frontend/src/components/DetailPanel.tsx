@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { CircleAlert, Star } from 'lucide-react'
 import { API_BASE } from '@/api/client'
 import { type Media, type Episode, listEpisodes } from '@/api/media'
@@ -14,11 +14,14 @@ import { MEDIA_TYPE_LABEL, STATUS_BADGE } from '@/lib/status'
 import { SectionLabel } from './SectionLabel'
 import { ScrapeModal } from './ScrapeModal'
 import { RescrapeDialog } from './RescrapeDialog'
+import { ScrapeProgressBar } from './ScrapeProgressBar'
+import { resumeScrape, useScrapeJob } from '@/lib/scrapeJobs'
 
 interface Props {
   media: Media | null
   entry: Entry | null
-  onRefresh: () => void
+  /** Reload one entry's media after a job changed it */
+  onRefresh: (entryId: number) => void
 }
 
 // Keyed by media and refresh count, so each load starts from a fresh mount
@@ -130,12 +133,6 @@ function EpisodeRow({ episode: e }: { episode: Episode }) {
 }
 
 export function DetailPanel({ media, entry, onRefresh }: Props) {
-  const [scrapeOpen, setScrapeOpen] = useState(false)
-  const [scrapeMode, setScrapeMode] = useState<'confirm' | 'rescrape'>('confirm')
-  const [rescrapeOpen, setRescrapeOpen] = useState(false)
-  const [episodeKey, setEpisodeKey] = useState(0)
-  const [posterErrorMediaId, setPosterErrorMediaId] = useState<number | null>(null)
-
   if (!media || !entry) {
     return (
       <aside className="p-5 text-sm text-muted-foreground">
@@ -143,12 +140,34 @@ export function DetailPanel({ media, entry, onRefresh }: Props) {
       </aside>
     )
   }
+  return <MediaDetail key={media.id} media={media} entry={entry} onRefresh={onRefresh} />
+}
+
+function MediaDetail({ media, entry, onRefresh }: { media: Media; entry: Entry; onRefresh: (entryId: number) => void }) {
+  const [scrapeOpen, setScrapeOpen] = useState(false)
+  const [scrapeMode, setScrapeMode] = useState<'confirm' | 'rescrape'>('confirm')
+  const [rescrapeOpen, setRescrapeOpen] = useState(false)
+  const [episodeKey, setEpisodeKey] = useState(0)
+  const [posterError, setPosterError] = useState(false)
+  const job = useScrapeJob(media.id)
+
+  // After a scrape or sync: reload the episode rows and the media item
+  function handleJobDone() {
+    setEpisodeKey(k => k + 1)
+    onRefresh(media.entry_id)
+  }
+
+  // A job may already be queued or running for this item (started before a
+  // reload, in another tab, or from a dialog since closed): follow it here.
+  const onResumedDone = useEffectEvent(handleJobDone)
+  useEffect(() => {
+    resumeScrape(media.id, onResumedDone)
+  }, [media.id])
 
   const metadata = media.metadata
   const isTV = entry.media_type === 'tv'
   const isPartial = media.scrape_status === 'partial'
   const isScraped = media.scrape_status === 'confirmed' || isPartial
-  const posterError = posterErrorMediaId === media.id
   const badge = STATUS_BADGE[media.scrape_status]
 
   function handleRescrapeClick() {
@@ -179,7 +198,7 @@ export function DetailPanel({ media, entry, onRefresh }: Props) {
                   src={`${API_BASE}/media/${media.id}/thumb`}
                   alt=""
                   className="w-24 shrink-0 self-start rounded-md object-cover shadow-sm"
-                  onError={() => setPosterErrorMediaId(media.id)}
+                  onError={() => setPosterError(true)}
                 />
               ) : (
                 <div className="h-36 w-24 shrink-0 rounded-md bg-muted" />
@@ -224,7 +243,9 @@ export function DetailPanel({ media, entry, onRefresh }: Props) {
           </>
         )}
 
-        {isTV && <EpisodeList key={`${media.id}-${episodeKey}`} mediaId={media.id} />}
+        {job.active && <ScrapeProgressBar progress={job.progress} />}
+
+        {isTV && <EpisodeList key={episodeKey} mediaId={media.id} />}
 
         <ScrapeModal
           open={scrapeOpen}
@@ -232,7 +253,7 @@ export function DetailPanel({ media, entry, onRefresh }: Props) {
           entry={entry}
           mode={scrapeMode}
           onClose={() => setScrapeOpen(false)}
-          onDone={() => { setScrapeOpen(false); setScrapeMode('confirm'); setEpisodeKey(k => k + 1); onRefresh() }}
+          onDone={() => { setScrapeOpen(false); setScrapeMode('confirm'); handleJobDone() }}
         />
 
         <RescrapeDialog
@@ -241,7 +262,7 @@ export function DetailPanel({ media, entry, onRefresh }: Props) {
           entry={entry}
           onClose={() => setRescrapeOpen(false)}
           onFullRescrape={() => { setRescrapeOpen(false); setScrapeMode('rescrape'); setScrapeOpen(true) }}
-          onSynced={() => { setRescrapeOpen(false); setEpisodeKey(k => k + 1); onRefresh() }}
+          onSynced={() => { setRescrapeOpen(false); handleJobDone() }}
         />
       </aside>
     </ScrollArea>

@@ -20,24 +20,50 @@ export const searchScrape = (mediaId: number, query: string, year?: number, lang
   })
 
 export interface ScrapeProgress {
+  state: 'queued' | 'running' | 'done' | 'cancelled'
+  /** Jobs to finish before this one starts; 0 once it runs */
+  ahead: number
   current: number
   total: number | null
   done: boolean
+  cancelled: boolean
   warnings: string[]
   error: string | null
 }
 
+export interface QueuedJob {
+  media_id: number
+  kind: 'scrape' | 'rescrape' | 'sync'
+  label: string
+  current: number
+  total: number | null
+}
+
+export interface ScrapeQueue {
+  running: QueuedJob | null
+  waiting: QueuedJob[]
+}
+
+/** The latest job for a media item, or null if it never had one */
+export const getScrapeStatus = (mediaId: number) =>
+  apiFetch<ScrapeProgress | null>(`/scrape/${mediaId}/status`)
+
+export const getScrapeQueue = () => apiFetch<ScrapeQueue>('/scrape/queue')
+
+export const cancelQueuedScrapes = () =>
+  apiFetch<{ cancelled: number }>('/scrape/queue', { method: 'DELETE' })
+
 export const confirmScrape = (mediaId: number, tmdbId: number, language = 'zh-CN', imageLanguage?: string) =>
-  apiFetch<{ status: string }>(`/scrape/${mediaId}/confirm`, {
+  apiFetch<ScrapeProgress>(`/scrape/${mediaId}/confirm`, {
     method: 'POST',
     body: JSON.stringify({ tmdb_id: tmdbId, language, image_language: imageLanguage }),
   })
 
 export const rescrape = (mediaId: number, tmdbId: number, language = 'zh-CN', imageLanguage?: string) =>
-  apiFetch<{ status: string }>(`/scrape/${mediaId}/rescrape`, {
+  apiFetch<ScrapeProgress>(`/scrape/${mediaId}/rescrape`, {
     method: 'POST',
     body: JSON.stringify({ tmdb_id: tmdbId, language, image_language: imageLanguage }),
   })
 
 export const syncEpisodes = (mediaId: number) =>
-  apiFetch<{ status: string }>(`/scrape/${mediaId}/sync-episodes`, { method: 'POST' })
+  apiFetch<ScrapeProgress>(`/scrape/${mediaId}/sync-episodes`, { method: 'POST' })
