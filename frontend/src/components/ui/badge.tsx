@@ -14,6 +14,12 @@ const badgeVariants = cva(
           "bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80",
         destructive:
           "bg-destructive/10 text-destructive focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:focus-visible:ring-destructive/40 [a]:hover:bg-destructive/20",
+        // Status colours: opaque so they stay legible over posters
+        success:
+          "border-success/30 bg-[color-mix(in_oklch,var(--success)_12%,var(--background))] text-success",
+        warning:
+          "border-warning/30 bg-[color-mix(in_oklch,var(--warning)_12%,var(--background))] text-warning",
+        info: "border-info/30 bg-[color-mix(in_oklch,var(--info)_12%,var(--background))] text-info",
         outline:
           "border-border text-foreground [a]:hover:bg-muted [a]:hover:text-muted-foreground",
         ghost:

@@ -8,6 +8,8 @@ import { ScanQueue } from '@/components/ScanQueue'
 import { MediaList } from '@/components/MediaList'
 import { DetailPanel } from '@/components/DetailPanel'
 import { ResizablePanel } from '@/components/ResizablePanel'
+import { PageHeader } from '@/components/PageHeader'
+import { Loader2 } from 'lucide-react'
 
 export function Library() {
   const [entries, setEntries] = useState<Entry[]>([])
@@ -110,12 +112,12 @@ export function Library() {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex items-center justify-between px-4 py-3 border-b shrink-0">
-        <h1 className="text-base font-semibold">Library</h1>
+      <PageHeader title="Library">
         <Button size="sm" onClick={handleScan} disabled={scanning}>
+          {scanning && <Loader2 className="animate-spin" />}
           {scanning ? 'Scanning…' : 'Scan'}
         </Button>
-      </div>
+      </PageHeader>
 
       {scanResults.length > 0 && (
         <ScanQueue

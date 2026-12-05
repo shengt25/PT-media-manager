@@ -5,9 +5,8 @@ import { type Media } from '@/api/media'
 import { type Entry } from '@/api/entries'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
-
-const API_BASE = import.meta.env.VITE_API_BASE ?? 'http://localhost:8000'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { API_BASE } from '@/api/client'
 
 interface Props {
   open: boolean
@@ -64,47 +63,40 @@ export function RescrapeDialog({ open, media, entry, onClose, onFullRescrape, on
 
   return (
     <Dialog open={open} onOpenChange={v => !v && onClose()}>
-      <DialogContent className="max-w-sm">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>Re-scrape</DialogTitle>
-        </DialogHeader>
-        <div className="text-sm text-muted-foreground py-2">
-          {isTV
-            ? canSync
+          <DialogDescription>
+            {canSync
               ? 'Choose how to update this TV show.'
-              : 'This will delete all generated files and re-scrape.'
-            : 'This will delete all generated files and re-scrape.'}
-        </div>
-        <DialogFooter className="flex-col gap-2 sm:flex-col">
-          {canSync && syncing && (
-            <div className="space-y-1">
-              <Progress value={progress?.total ? (progress.current / progress.total) * 100 : null} />
-              <p className="text-xs text-muted-foreground">
-                {progress?.total ? `Scraping… ${progress.current}/${progress.total}` : 'Starting…'}
-              </p>
-            </div>
-          )}
+              : 'This will delete all generated files and re-scrape.'}
+          </DialogDescription>
+        </DialogHeader>
+        {canSync && syncing && (
+          <div className="space-y-1">
+            <Progress value={progress?.total ? (progress.current / progress.total) * 100 : null} />
+            <p className="text-xs text-muted-foreground">
+              {progress?.total ? `Scraping… ${progress.current}/${progress.total}` : 'Starting…'}
+            </p>
+          </div>
+        )}
+        <div className="grid gap-2">
           {canSync && (
-            <Button
-              variant="outline"
-              className="w-full justify-start"
-              disabled={syncing}
-              onClick={handleSync}
-            >
+            <Button variant="outline" className="h-auto flex-col items-start gap-0.5 py-2 text-left" disabled={syncing} onClick={handleSync}>
               {syncing ? 'Scraping…' : 'Incremental scrape'}
-              <span className="ml-auto text-xs text-muted-foreground">incremental</span>
+              <span className="text-xs font-normal text-muted-foreground">Only fetch episodes that are new or missing</span>
             </Button>
           )}
           <Button
             variant="destructive"
-            className="w-full justify-start"
+            className="h-auto flex-col items-start gap-0.5 py-2 text-left"
             onClick={() => { onClose(); onFullRescrape() }}
           >
             Full re-scrape
-            <span className="ml-auto text-xs opacity-70">deletes all, pick new match</span>
+            <span className="text-xs font-normal opacity-80">Delete all generated files and pick a new match</span>
           </Button>
-          <Button variant="ghost" className="w-full" onClick={onClose}>Cancel</Button>
-        </DialogFooter>
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+        </div>
       </DialogContent>
     </Dialog>
   )

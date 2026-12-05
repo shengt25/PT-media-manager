@@ -4,6 +4,8 @@ import { getSettings, updateSettings } from '@/api/settings'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { PageHeader } from '@/components/PageHeader'
 
 export function Settings() {
   const [tmdbProxy, setTmdbProxy] = useState('')
@@ -15,7 +17,8 @@ export function Settings() {
       .catch(e => toast.error(e.message))
   }, [])
 
-  async function handleSaveProxy() {
+  async function handleSaveProxy(e: React.FormEvent) {
+    e.preventDefault()
     setSavingProxy(true)
     try {
       await updateSettings(tmdbProxy.trim() || null)
@@ -28,31 +31,28 @@ export function Settings() {
   }
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="flex items-center justify-between px-4 py-3 border-b shrink-0">
-        <h1 className="text-base font-semibold">Settings</h1>
-      </div>
+    <div className="flex h-full flex-col">
+      <PageHeader title="Settings" />
 
-      <div className="flex-1 overflow-y-auto p-6">
-        <div className="max-w-md">
-          <h2 className="text-sm font-semibold mb-1">TMDB Proxy</h2>
-          <p className="text-xs text-muted-foreground mb-2">
+      <ScrollArea className="min-h-0 flex-1">
+        <form onSubmit={handleSaveProxy} className="grid max-w-md gap-1.5 p-4">
+          <Label htmlFor="tmdb-proxy">TMDB Proxy</Label>
+          <p className="text-xs text-muted-foreground">
             HTTP/HTTPS proxy used for TMDB API and image requests during scraping. Leave empty to disable.
           </p>
-          <div className="flex gap-2">
-            <Label className="sr-only" htmlFor="tmdb-proxy">TMDB Proxy</Label>
+          <div className="mt-1 flex gap-2">
             <Input
               id="tmdb-proxy"
               placeholder="http://127.0.0.1:7890"
               value={tmdbProxy}
               onChange={e => setTmdbProxy(e.target.value)}
             />
-            <Button onClick={handleSaveProxy} disabled={savingProxy}>
+            <Button type="submit" disabled={savingProxy}>
               {savingProxy ? 'Saving…' : 'Save'}
             </Button>
           </div>
-        </div>
-      </div>
+        </form>
+      </ScrollArea>
     </div>
   )
 }

@@ -43,7 +43,7 @@ const buttonVariants = cva(
 function Button({
   className,
   variant = "default",
-size = "default",
+  size = "default",
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
   return (
