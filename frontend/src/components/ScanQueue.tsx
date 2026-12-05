@@ -1,8 +1,17 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { confirmAdd, confirmEpisodeUpdates, confirmRemove, type ScanResultItem } from '@/api/scan'
+import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Separator } from '@/components/ui/separator'
+import { Badge } from '@/components/ui/badge'
+import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { SectionLabel } from './SectionLabel'
+
+const ROW_KIND = {
+  add: { symbol: '+', label: 'New', action: 'Add', variant: 'success' },
+  episodes: { symbol: '~', label: 'New episodes', action: 'Link', variant: 'warning' },
+  remove: { symbol: '−', label: 'Missing', action: 'Remove', variant: 'destructive' },
+} as const
 
 interface Props {
   results: ScanResultItem[]
@@ -73,50 +82,43 @@ export function ScanQueue({ results, onConfirmedAdd, onConfirmedRemove, onConfir
   }
 
   return (
-    <div className="m-3 rounded-lg border bg-muted/40 shadow-sm overflow-hidden">
-      <div className="px-4 py-2 flex items-center gap-2">
-        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-          Scan Results
-        </span>
-        <span className="text-xs text-muted-foreground">({allRows.length} pending)</span>
-      </div>
-      <Separator />
-      <div className="divide-y">
-        {allRows.map(row => (
-          <div key={row.id} className="flex items-center gap-3 px-4 py-2 text-sm">
-            <span
-              className={`text-xs font-medium px-1.5 py-0.5 rounded ${
-                row.type === 'add'
-                  ? 'bg-green-100 text-green-700'
-                  : row.type === 'episodes'
-                    ? 'bg-amber-100 text-amber-700'
-                    : 'bg-red-100 text-red-700'
-              }`}
-            >
-              {row.type === 'add' ? '+' : row.type === 'episodes' ? '~' : '−'}
-            </span>
-            <span className="font-mono flex-1 truncate">
-              {row.type === 'episodes' ? `${row.name} · ${row.files.length} new episode${row.files.length !== 1 ? 's' : ''}` : row.name}
-            </span>
-            <span className="text-muted-foreground shrink-0">→ {row.entryName}</span>
-            <Button
-              size="sm"
-              variant={row.type === 'remove' ? 'destructive' : 'default'}
-              className="h-6 px-2 text-xs shrink-0"
-              disabled={loading === row.id}
-              onClick={() =>
-                row.type === 'add'
-                  ? handleAdd(row.entryId, row.name)
-                  : row.type === 'episodes'
-                    ? handleEpisodeUpdates(row.entryId, row.mediaId, row.name, row.files)
-                    : handleRemove(row.entryId, row.mediaId, row.name)
-              }
-            >
-              {loading === row.id ? '…' : 'Confirm'}
-            </Button>
-          </div>
-        ))}
-      </div>
-    </div>
+    <Card size="sm" className="m-3 gap-0 pb-0 shadow-sm">
+      <CardHeader className="flex items-baseline gap-2 border-b">
+        <SectionLabel>Scan Results</SectionLabel>
+        <span className="text-xs text-muted-foreground">{allRows.length} pending</span>
+      </CardHeader>
+      <CardContent className="max-h-64 divide-y overflow-y-auto px-0">
+        {allRows.map(row => {
+          const kind = ROW_KIND[row.type]
+          return (
+            <div key={row.id} className="flex items-center gap-3 px-3 py-2 text-sm">
+              <Badge variant={kind.variant} className="w-6 shrink-0 px-0 font-mono" aria-label={kind.label}>
+                {kind.symbol}
+              </Badge>
+              <span className="min-w-0 flex-1 truncate font-mono text-xs">
+                {row.type === 'episodes' ? `${row.name} · ${row.files.length} new episode${row.files.length !== 1 ? 's' : ''}` : row.name}
+              </span>
+              <span className="shrink-0 text-xs text-muted-foreground">→ {row.entryName}</span>
+              <Button
+                size="xs"
+                variant={row.type === 'remove' ? 'destructive' : 'outline'}
+                className="shrink-0"
+                disabled={loading === row.id}
+                onClick={() =>
+                  row.type === 'add'
+                    ? handleAdd(row.entryId, row.name)
+                    : row.type === 'episodes'
+                      ? handleEpisodeUpdates(row.entryId, row.mediaId, row.name, row.files)
+                      : handleRemove(row.entryId, row.mediaId, row.name)
+                }
+              >
+                {loading === row.id && <Loader2 className="animate-spin" />}
+                {kind.action}
+              </Button>
+            </div>
+          )
+        })}
+      </CardContent>
+    </Card>
   )
 }

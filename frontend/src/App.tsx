@@ -5,15 +5,14 @@ import { Library } from './pages/Library'
 import { Sources } from './pages/Sources'
 import { Settings } from './pages/Settings'
 import { Login } from './pages/Login'
-
-const BASE = import.meta.env.VITE_API_BASE ?? 'http://localhost:8000'
+import { API_BASE } from './api/client'
 
 function AuthGuard({ children }: { children: React.ReactNode }) {
   const [checked, setChecked] = useState(false)
   const [authed, setAuthed] = useState(false)
 
   useEffect(() => {
-    fetch(`${BASE}/auth/me`, { credentials: 'include' })
+    fetch(`${API_BASE}/auth/me`, { credentials: 'include' })
       .then(r => {
         setAuthed(r.ok)
         setChecked(true)

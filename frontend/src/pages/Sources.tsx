@@ -10,6 +10,19 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { PageHeader } from '@/components/PageHeader'
+import { MEDIA_TYPE_LABEL } from '@/lib/status'
 
 const MEDIA_TYPES = [
   { value: 'movie', label: 'Movie' },
@@ -25,6 +38,7 @@ export function Sources() {
   const [editing, setEditing] = useState<Entry | null>(null)
   const [form, setForm] = useState<EntryCreate>(EMPTY_FORM)
   const [submitting, setSubmitting] = useState(false)
+  const [deleting, setDeleting] = useState<Entry | null>(null)
 
   const load = (showLoading = true) => {
     if (showLoading) setLoading(true)
@@ -48,7 +62,8 @@ export function Sources() {
     setDialogOpen(true)
   }
 
-  async function handleSubmit() {
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
     setSubmitting(true)
     try {
       if (editing) {
@@ -67,11 +82,12 @@ export function Sources() {
     }
   }
 
-  async function handleDelete(entry: Entry) {
-    if (!confirm(`Delete "${entry.name}" and its link directory?`)) return
+  async function handleDelete() {
+    if (!deleting) return
     try {
-      await deleteEntry(entry.id)
+      await deleteEntry(deleting.id)
       toast.success('Entry deleted')
+      setDeleting(null)
       load()
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : String(e))
@@ -80,14 +96,14 @@ export function Sources() {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex items-center justify-between px-4 py-3 border-b shrink-0">
-        <h1 className="text-base font-semibold">Sources</h1>
+      <PageHeader title="Sources">
         <Button size="sm" onClick={openAdd}>Add Entry</Button>
-      </div>
+      </PageHeader>
 
-      <div className="flex-1 overflow-y-auto p-6">
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="p-4">
         {loading ? (
-          <p className="text-muted-foreground">Loading…</p>
+          <p className="text-sm text-muted-foreground">Loading…</p>
         ) : (
           <Table>
             <TableHeader>
@@ -109,19 +125,19 @@ export function Sources() {
               {entries.map(entry => (
                 <TableRow key={entry.id}>
                   <TableCell className="font-medium whitespace-nowrap">{entry.name}</TableCell>
-                  <TableCell className="capitalize whitespace-nowrap">{entry.media_type}</TableCell>
+                  <TableCell className="whitespace-nowrap">{MEDIA_TYPE_LABEL[entry.media_type] ?? entry.media_type}</TableCell>
                   <TableCell className="font-mono text-xs text-muted-foreground">
                     <div>
-                      <span className="text-foreground/40 select-none">src </span>{entry.source_path}
+                      <span className="text-muted-foreground/60 select-none">src </span>{entry.source_path}
                     </div>
                     <div className="mt-0.5">
-                      <span className="text-foreground/40 select-none">lnk </span>{entry.link_path}
+                      <span className="text-muted-foreground/60 select-none">lnk </span>{entry.link_path}
                     </div>
                   </TableCell>
                   <TableCell>
                     <div className="flex gap-2 justify-end">
                       <Button variant="outline" size="sm" onClick={() => openEdit(entry)}>Edit</Button>
-                      <Button variant="destructive" size="sm" onClick={() => handleDelete(entry)}>Delete</Button>
+                      <Button variant="destructive" size="sm" onClick={() => setDeleting(entry)}>Delete</Button>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -129,30 +145,31 @@ export function Sources() {
             </TableBody>
           </Table>
         )}
-      </div>
+        </div>
+      </ScrollArea>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{editing ? 'Edit Entry' : 'Add Entry'}</DialogTitle>
           </DialogHeader>
-          <div className="grid gap-4 py-2">
+          <form id="entry-form" onSubmit={handleSubmit} className="grid gap-4 py-2">
             <div className="grid gap-1.5">
-              <Label>Name</Label>
-              <Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
+              <Label htmlFor="entry-name">Name</Label>
+              <Input id="entry-name" required value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
             </div>
             <div className="grid gap-1.5">
-              <Label>Source Path</Label>
-              <Input value={form.source_path} onChange={e => setForm(f => ({ ...f, source_path: e.target.value }))} />
+              <Label htmlFor="entry-source">Source Path</Label>
+              <Input id="entry-source" required value={form.source_path} onChange={e => setForm(f => ({ ...f, source_path: e.target.value }))} />
             </div>
             <div className="grid gap-1.5">
-              <Label>Link Path</Label>
-              <Input value={form.link_path} onChange={e => setForm(f => ({ ...f, link_path: e.target.value }))} />
+              <Label htmlFor="entry-link">Link Path</Label>
+              <Input id="entry-link" required value={form.link_path} onChange={e => setForm(f => ({ ...f, link_path: e.target.value }))} />
             </div>
             <div className="grid gap-1.5">
-              <Label>Type</Label>
+              <Label htmlFor="entry-type">Type</Label>
               <Select value={form.media_type} onValueChange={v => setForm(f => ({ ...f, media_type: v as 'movie' | 'tv' }))}>
-                <SelectTrigger>
+                <SelectTrigger id="entry-type" className="w-full">
                   <SelectValue>{MEDIA_TYPES.find(t => t.value === form.media_type)?.label}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
@@ -160,13 +177,29 @@ export function Sources() {
                 </SelectContent>
               </Select>
             </div>
-          </div>
+          </form>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
-            <Button onClick={handleSubmit} disabled={submitting}>{submitting ? 'Saving…' : 'Save'}</Button>
+            <Button type="submit" form="entry-form" disabled={submitting}>{submitting ? 'Saving…' : 'Save'}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={deleting !== null} onOpenChange={open => !open && setDeleting(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete “{deleting?.name}”?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes the entry, its media records and the link directory{' '}
+              <code className="font-mono text-xs break-all">{deleting?.link_path}</code>. Files in the source path are not touched.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={handleDelete}>Delete</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

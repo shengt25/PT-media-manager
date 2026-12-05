@@ -1,5 +1,7 @@
 import { NavLink } from 'react-router-dom'
 import { cn } from '@/lib/utils'
+import { SectionLabel } from './SectionLabel'
+import { ThemeToggle } from './ThemeToggle'
 
 const links = [
   { to: '/library', label: 'Library' },
@@ -9,10 +11,8 @@ const links = [
 
 export function Sidebar() {
   return (
-    <aside className="w-40 shrink-0 border-r bg-sidebar min-h-screen p-3 flex flex-col">
-      <div className="text-xs font-semibold mb-4 text-sidebar-foreground/50 uppercase tracking-wider px-2">
-        PT Media Manager
-      </div>
+    <aside className="flex w-40 shrink-0 flex-col border-r bg-sidebar p-3 text-sidebar-foreground">
+      <SectionLabel className="mb-4 px-2 text-sidebar-foreground/50">PT Media Manager</SectionLabel>
       <nav className="flex flex-col gap-0.5">
         {links.map(({ to, label }) => (
           <NavLink
@@ -20,10 +20,10 @@ export function Sidebar() {
             to={to}
             className={({ isActive }) =>
               cn(
-                'px-2 py-1.5 rounded-md text-sm transition-colors',
+                'rounded-md px-2 py-1.5 text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
                 isActive
-                  ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium'
-                  : 'text-sidebar-foreground hover:bg-sidebar-accent/50'
+                  ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
+                  : 'hover:bg-sidebar-accent/50'
               )
             }
           >
@@ -31,6 +31,9 @@ export function Sidebar() {
           </NavLink>
         ))}
       </nav>
+      <div className="mt-auto">
+        <ThemeToggle />
+      </div>
     </aside>
   )
 }
