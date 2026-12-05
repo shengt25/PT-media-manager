@@ -9,6 +9,7 @@ import { MediaList } from '@/components/MediaList'
 import { DetailPanel } from '@/components/DetailPanel'
 import { ResizablePanel } from '@/components/ResizablePanel'
 import { PageHeader } from '@/components/PageHeader'
+import { ScrapeQueueMenu } from '@/components/ScrapeQueueMenu'
 import { Loader2 } from 'lucide-react'
 
 export function Library() {
@@ -24,14 +25,15 @@ export function Library() {
     try {
       const media = await listMedia(entryId)
       setMediaMap(prev => new Map(prev).set(entryId, media))
-      if (selectedMedia?.entry_id === entryId) {
-        const updated = media.find(m => m.id === selectedMedia.id)
-        if (updated) setSelectedMedia(updated)
-      }
+      // Read the selection when the reload lands, not when it was asked for:
+      // a background job can finish after the user picked something else.
+      setSelectedMedia(prev =>
+        prev?.entry_id === entryId ? media.find(m => m.id === prev.id) ?? prev : prev
+      )
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : String(e))
     }
-  }, [selectedMedia])
+  }, [])
 
   useEffect(() => {
     // Ignore a response that lands after unmount (or StrictMode's re-run)
@@ -110,13 +112,10 @@ export function Library() {
     setSelectedEntry(entry)
   }
 
-  function handleRefresh() {
-    if (selectedMedia) refreshMedia(selectedMedia.entry_id)
-  }
-
   return (
     <div className="flex flex-col h-full">
       <PageHeader title="Library">
+        <ScrapeQueueMenu />
         <Button size="sm" onClick={handleScan} disabled={scanning}>
           {scanning && <Loader2 className="animate-spin" />}
           {scanning ? 'Scanning…' : 'Scan'}
@@ -150,7 +149,7 @@ export function Library() {
           <DetailPanel
             media={selectedMedia}
             entry={selectedEntry}
-            onRefresh={handleRefresh}
+            onRefresh={refreshMedia}
           />
         </ResizablePanel>
       </div>

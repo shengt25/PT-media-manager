@@ -1,19 +1,19 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useRef, useState, type RefObject } from 'react'
 import { Loader2, Star } from 'lucide-react'
-import { API_BASE } from '@/api/client'
 import { toast } from 'sonner'
-import { searchScrape, confirmScrape, rescrape, getPoster, type TmdbCandidate, type ScrapeProgress } from '@/api/scrape'
+import { searchScrape, confirmScrape, rescrape, getPoster, type TmdbCandidate } from '@/api/scrape'
 import { type Media } from '@/api/media'
 import { type Entry } from '@/api/entries'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
-import { Progress } from '@/components/ui/progress'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/utils'
 import { BACKGROUND_SCRAPE_NOTICE } from '@/lib/status'
+import { isTrackingScrape, trackScrape, useScrapeJob } from '@/lib/scrapeJobs'
+import { ScrapeProgressBar } from './ScrapeProgressBar'
 
 const LANGUAGES = [
   { value: 'zh-CN', label: '中文' },
@@ -41,8 +41,14 @@ export function ScrapeModal({ open, media, entry, onClose, onDone, mode = 'confi
 
   if (!media || !entry) return null
 
+  // Closing does not cancel: the job runs on the server and is still followed
+  function handleClose() {
+    if (media && isTrackingScrape(media.id)) toast(BACKGROUND_SCRAPE_NOTICE)
+    onClose()
+  }
+
   return (
-    <Dialog open={open} onOpenChange={v => !v && onClose()}>
+    <Dialog open={open} onOpenChange={v => !v && handleClose()}>
       <DialogContent className="flex h-[min(600px,85vh)] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl" initialFocus={queryRef}>
         {/* The popup unmounts when closed, so each open starts a fresh search */}
         <ScrapeModalBody
@@ -50,7 +56,7 @@ export function ScrapeModal({ open, media, entry, onClose, onDone, mode = 'confi
           media={media}
           entry={entry}
           mode={mode}
-          onClose={onClose}
+          onClose={handleClose}
           onDone={onDone}
           queryRef={queryRef}
           language={language}
@@ -90,9 +96,10 @@ function ScrapeModalBody({
   // Whether a search has run since the modal opened, to tell "no results"
   // apart from "not searched yet".
   const [searched, setSearched] = useState(false)
-  const [confirming, setConfirming] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const job = useScrapeJob(media.id)
+  const busy = submitting || job.active
   const [fetchingPoster, setFetchingPoster] = useState(false)
-  const [progress, setProgress] = useState<ScrapeProgress | null>(null)
 
   async function fetchPoster(tmdbId: number, mediaType: string, imgLang: string) {
     setFetchingPoster(true)
@@ -146,19 +153,9 @@ function ScrapeModalBody({
     }
   }
 
-  // Closing the dialog does not cancel a scrape: the backend job runs to the
-  // end regardless, so the progress stream stays open after unmount and still
-  // reports the result and refreshes the list.
-  const runningRef = useRef(false)
-  useEffect(() => () => {
-    if (runningRef.current) toast(BACKGROUND_SCRAPE_NOTICE)
-  }, [])
-
   async function handleConfirm() {
     if (!selected) return
-    runningRef.current = true
-    setConfirming(true)
-    setProgress(null)
+    setSubmitting(true)
     try {
       const imgLang = imageLanguage !== language ? imageLanguage : undefined
       if (mode === 'rescrape') {
@@ -166,36 +163,11 @@ function ScrapeModalBody({
       } else {
         await confirmScrape(media.id, selected.tmdb_id, language, imgLang)
       }
+      trackScrape(media.id, onDone)
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : String(e))
-      runningRef.current = false
-      setConfirming(false)
-      return
-    }
-
-    const es = new EventSource(`${API_BASE}/scrape/${media.id}/progress`, { withCredentials: true })
-    es.onmessage = ev => {
-      const state: ScrapeProgress = JSON.parse(ev.data)
-      setProgress(state)
-      if (!state.done) return
-      es.close()
-      runningRef.current = false
-      if (state.error) {
-        toast.error(state.error)
-      } else {
-        toast.success('Scraped successfully')
-        for (const warning of state.warnings) {
-          toast.warning(warning)
-        }
-        onDone()
-      }
-      setConfirming(false)
-    }
-    es.onerror = () => {
-      es.close()
-      runningRef.current = false
-      toast.error('Lost connection to scrape progress')
-      setConfirming(false)
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -321,19 +293,12 @@ function ScrapeModalBody({
       </div>
 
       <DialogFooter className="mx-0 mb-0 shrink-0 flex-col gap-2 rounded-none px-5 py-3 sm:flex-col">
-        {confirming && (
-          <div className="space-y-1">
-            <Progress value={progress?.total ? (progress.current / progress.total) * 100 : null} />
-            <p className="text-xs text-muted-foreground">
-              {progress?.total ? `Processing ${progress.current}/${progress.total}` : 'Starting…'}
-            </p>
-          </div>
-        )}
+        {job.active && <ScrapeProgressBar progress={job.progress} />}
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={handleConfirm} disabled={!selected || confirming}>
-            {confirming && <Loader2 className="animate-spin" />}
-            {confirming ? 'Confirming…' : 'Confirm'}
+          <Button onClick={handleConfirm} disabled={!selected || busy}>
+            {busy && <Loader2 className="animate-spin" />}
+            {submitting ? 'Confirming…' : job.active ? 'In progress' : 'Confirm'}
           </Button>
         </div>
       </DialogFooter>
