@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { API_BASE } from '@/api/client'
+import { BACKGROUND_SCRAPE_NOTICE } from '@/lib/status'
 
 interface Props {
   open: boolean
@@ -57,12 +58,19 @@ export function RescrapeDialog({ open, media, entry, onClose, onFullRescrape, on
     }
   }
 
+  // Closing does not cancel the sync: the backend job runs to the end, and this
+  // component stays mounted, so the stream still reports the result.
+  function handleClose() {
+    if (syncing) toast(BACKGROUND_SCRAPE_NOTICE)
+    onClose()
+  }
+
   if (!media || !entry) return null
   const isTV = entry.media_type === 'tv'
   const canSync = isTV && media.scrape_status === 'partial'
 
   return (
-    <Dialog open={open} onOpenChange={v => !v && onClose()}>
+    <Dialog open={open} onOpenChange={v => !v && handleClose()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Re-scrape</DialogTitle>
@@ -90,12 +98,13 @@ export function RescrapeDialog({ open, media, entry, onClose, onFullRescrape, on
           <Button
             variant="destructive"
             className="h-auto flex-col items-start gap-0.5 py-2 text-left"
+            disabled={syncing}
             onClick={() => { onClose(); onFullRescrape() }}
           >
             Full re-scrape
             <span className="text-xs font-normal opacity-80">Delete all generated files and pick a new match</span>
           </Button>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="ghost" onClick={handleClose}>Cancel</Button>
         </div>
       </DialogContent>
     </Dialog>

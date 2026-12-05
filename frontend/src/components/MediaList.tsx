@@ -27,8 +27,14 @@ interface Props {
   onSelect: (media: Media, entry: Entry) => void
 }
 
-function sortMedia(list: Media[]) {
-  return [...list].sort((a, b) => {
+// A media item together with the entry it belongs to
+interface Item {
+  media: Media
+  entry: Entry
+}
+
+function sortItems(items: Item[]) {
+  return [...items].sort(({ media: a }, { media: b }) => {
     const statusWeight = (media: Media) => {
       if (media.scrape_status === 'pending') return 0
       if (media.scrape_status === 'partial') return 1
@@ -43,7 +49,7 @@ function sortMedia(list: Media[]) {
 function MediaCard({ media, selected, onClick }: { media: Media; selected: boolean; onClick: () => void }) {
   const [posterError, setPosterError] = useState(false)
   const displayName = media.source_name
-  const metadata = (media as Media & { metadata?: Record<string, string> }).metadata
+  const metadata = media.metadata
 
   const title = metadata?.title
   const year = metadata?.year
@@ -118,20 +124,19 @@ const FILTERS = [
   { value: 'incomplete', label: 'Missing data', match: (m: Media) => m.incomplete },
 ] as const
 
-function MediaGrid({ list, entryOf, selectedId, onSelect }: {
-  list: Media[]
-  entryOf: (media: Media) => Entry
+function MediaGrid({ items, selectedId, onSelect }: {
+  items: Item[]
   selectedId: number | null
   onSelect: (media: Media, entry: Entry) => void
 }) {
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-3 md:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))]">
-      {sortMedia(list).map(m => (
+      {sortItems(items).map(({ media, entry }) => (
         <MediaCard
-          key={m.id}
-          media={m}
-          selected={selectedId === m.id}
-          onClick={() => onSelect(m, entryOf(m))}
+          key={media.id}
+          media={media}
+          selected={selectedId === media.id}
+          onClick={() => onSelect(media, entry)}
         />
       ))}
     </div>
@@ -219,14 +224,13 @@ export function MediaList({ entries, mediaMap, selectedId, onSelect }: Props) {
     return <EmptyText>No entries yet. Add one in Sources.</EmptyText>
   }
 
-  const allMedia = entries.flatMap(e => mediaMap.get(e.id) ?? [])
-  const entryById = new Map(entries.map(e => [e.id, e]))
   // Filter counts follow the selected tab; tab counts are always unfiltered.
-  const scope = activeEntry ? mediaMap.get(activeEntry.id) ?? [] : allMedia
-  const shown = scope.filter(matches)
+  const scope: Item[] = (activeEntry ? [activeEntry] : entries)
+    .flatMap(entry => (mediaMap.get(entry.id) ?? []).map(media => ({ media, entry })))
+  const shown = scope.filter(item => matches(item.media))
 
   const tabs: { id: number | null; name: string; count: number }[] = [
-    { id: null, name: 'All', count: allMedia.length },
+    { id: null, name: 'All', count: entries.reduce((n, e) => n + (mediaMap.get(e.id)?.length ?? 0), 0) },
     ...entries.map(e => ({ id: e.id, name: e.name, count: (mediaMap.get(e.id) ?? []).length })),
   ]
 
@@ -250,7 +254,7 @@ export function MediaList({ entries, mediaMap, selectedId, onSelect }: Props) {
         <div className="shrink-0">
           <StatusFilter
             selected={selected}
-            counts={Object.fromEntries(FILTERS.map(f => [f.value, scope.filter(f.match).length]))}
+            counts={Object.fromEntries(FILTERS.map(f => [f.value, scope.filter(item => f.match(item.media)).length]))}
             onChange={next => setParam('status', next.length > 0 ? next.join(',') : null)}
           />
         </div>
@@ -262,8 +266,7 @@ export function MediaList({ entries, mediaMap, selectedId, onSelect }: Props) {
         ) : (
           <div className="p-4">
             <MediaGrid
-              list={shown}
-              entryOf={m => entryById.get(m.entry_id)!}
+              items={shown}
               selectedId={selectedId}
               onSelect={onSelect}
             />

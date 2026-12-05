@@ -20,19 +20,6 @@ export function Library() {
   const [scanning, setScanning] = useState(false)
   const [loading, setLoading] = useState(true)
 
-  const loadAll = useCallback(async () => {
-    try {
-      const es = await listEntries()
-      setEntries(es)
-      const pairs = await Promise.all(es.map(e => listMedia(e.id).then(m => [e.id, m] as const)))
-      setMediaMap(new Map(pairs))
-    } catch (e: unknown) {
-      toast.error(e instanceof Error ? e.message : String(e))
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
   const refreshMedia = useCallback(async (entryId: number) => {
     try {
       const media = await listMedia(entryId)
@@ -46,7 +33,24 @@ export function Library() {
     }
   }, [selectedMedia])
 
-  useEffect(() => { loadAll() }, [loadAll])
+  useEffect(() => {
+    // Ignore a response that lands after unmount (or StrictMode's re-run)
+    let active = true
+    listEntries()
+      .then(async es => {
+        const pairs = await Promise.all(es.map(e => listMedia(e.id).then(m => [e.id, m] as const)))
+        if (!active) return
+        setEntries(es)
+        setMediaMap(new Map(pairs))
+      })
+      .catch((e: unknown) => {
+        if (active) toast.error(e instanceof Error ? e.message : String(e))
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => { active = false }
+  }, [])
 
   async function handleScan() {
     setScanning(true)

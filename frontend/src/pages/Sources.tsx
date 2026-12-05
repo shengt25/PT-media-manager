@@ -40,15 +40,15 @@ export function Sources() {
   const [submitting, setSubmitting] = useState(false)
   const [deleting, setDeleting] = useState<Entry | null>(null)
 
-  const load = (showLoading = true) => {
-    if (showLoading) setLoading(true)
+  // Reloads after an edit keep the table on screen instead of flashing "Loading…"
+  const load = () => {
     listEntries()
       .then(setEntries)
       .catch(e => toast.error(e.message))
       .finally(() => setLoading(false))
   }
 
-  useEffect(() => { load(false) }, [])
+  useEffect(() => { load() }, [])
 
   function openAdd() {
     setEditing(null)
