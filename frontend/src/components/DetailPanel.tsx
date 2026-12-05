@@ -21,16 +21,18 @@ interface Props {
   onRefresh: () => void
 }
 
+// Keyed by media and refresh count, so each load starts from a fresh mount
 function EpisodeList({ mediaId }: { mediaId: number }) {
   const [entries, setEntries] = useState<Episode[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    setLoading(true)
+    let active = true
     listEpisodes(mediaId)
-      .then(setEntries)
-      .catch(() => setEntries([]))
-      .finally(() => setLoading(false))
+      .then(rows => { if (active) setEntries(rows) })
+      .catch(() => { if (active) setEntries([]) })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
   }, [mediaId])
 
   if (loading) return <p className="border-t pt-4 text-xs text-muted-foreground">Loading episodes…</p>
@@ -142,7 +144,7 @@ export function DetailPanel({ media, entry, onRefresh }: Props) {
     )
   }
 
-  const metadata = (media as Media & { metadata?: Record<string, string> }).metadata
+  const metadata = media.metadata
   const isTV = entry.media_type === 'tv'
   const isPartial = media.scrape_status === 'partial'
   const isScraped = media.scrape_status === 'confirmed' || isPartial
@@ -222,7 +224,7 @@ export function DetailPanel({ media, entry, onRefresh }: Props) {
           </>
         )}
 
-        {isTV && <EpisodeList key={episodeKey} mediaId={media.id} />}
+        {isTV && <EpisodeList key={`${media.id}-${episodeKey}`} mediaId={media.id} />}
 
         <ScrapeModal
           open={scrapeOpen}

@@ -7,8 +7,10 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
     ...init,
   })
   if (res.status === 401) {
+    // Callers must not carry on with a value they never got; the page is
+    // already on its way to the login screen.
     window.location.href = '/login'
-    return undefined as T
+    throw new Error('Session expired. Please sign in again.')
   }
   if (!res.ok) {
     const err = await res.json().catch(() => ({}))
