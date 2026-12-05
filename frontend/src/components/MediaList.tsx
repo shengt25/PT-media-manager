@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ChevronDown, AlertTriangle, ListFilter } from 'lucide-react'
 import { API_BASE } from '@/api/client'
 import { type Entry } from '@/api/entries'
@@ -221,7 +221,12 @@ export function MediaList({ entries, mediaMap, selectedId, onSelect }: Props) {
   }
 
   if (entries.length === 0) {
-    return <EmptyText>No entries yet. Add one in Sources.</EmptyText>
+    return (
+      <EmptyText>
+        No sources yet. Add one in{' '}
+        <Link to="/settings" className="font-medium text-foreground underline underline-offset-4">Settings</Link>.
+      </EmptyText>
+    )
   }
 
   // Filter counts follow the selected tab; tab counts are always unfiltered.

@@ -4,8 +4,8 @@ const STORAGE_KEY = 'ptmm.detailPanelWidth'
 const DEFAULT_WIDTH = 384
 const MIN_WIDTH = 320
 const MAX_WIDTH = 960
-// Space kept for the sidebar and the media list when the panel grows
-const RESERVED_WIDTH = 160 + 360
+// Space kept for the media list when the panel grows
+const RESERVED_WIDTH = 360
 
 function clampWidth(width: number) {
   const max = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, window.innerWidth - RESERVED_WIDTH))

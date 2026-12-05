@@ -20,8 +20,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { ScrollArea } from '@/components/ui/scroll-area'
-import { PageHeader } from '@/components/PageHeader'
+import { SettingsSection } from './SettingsSection'
 import { MEDIA_TYPE_LABEL } from '@/lib/status'
 
 const MEDIA_TYPES = [
@@ -31,7 +30,7 @@ const MEDIA_TYPES = [
 
 const EMPTY_FORM: EntryCreate = { name: '', source_path: '', link_path: '', media_type: 'movie' }
 
-export function Sources() {
+export function SourcesSettings() {
   const [entries, setEntries] = useState<Entry[]>([])
   const [loading, setLoading] = useState(true)
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -95,16 +94,15 @@ export function Sources() {
   }
 
   return (
-    <div className="flex flex-col h-full">
-      <PageHeader title="Sources">
-        <Button size="sm" onClick={openAdd}>Add Entry</Button>
-      </PageHeader>
-
-      <ScrollArea className="min-h-0 flex-1">
-        <div className="p-4">
-        {loading ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
-        ) : (
+    <SettingsSection
+      title="Sources"
+      description="Folders that are scanned for media, each with the folder its links are created in."
+      action={<Button size="sm" onClick={openAdd}>Add Entry</Button>}
+    >
+      {loading ? (
+        <p className="text-sm text-muted-foreground">Loading…</p>
+      ) : (
+        <div className="rounded-lg border">
           <Table>
             <TableHeader>
               <TableRow>
@@ -144,9 +142,8 @@ export function Sources() {
               ))}
             </TableBody>
           </Table>
-        )}
         </div>
-      </ScrollArea>
+      )}
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent>
@@ -200,6 +197,6 @@ export function Sources() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </SettingsSection>
   )
 }

@@ -8,7 +8,7 @@ import { ScanQueue } from '@/components/ScanQueue'
 import { MediaList } from '@/components/MediaList'
 import { DetailPanel } from '@/components/DetailPanel'
 import { ResizablePanel } from '@/components/ResizablePanel'
-import { PageHeader } from '@/components/PageHeader'
+import { AppHeader } from '@/components/AppHeader'
 import { ScrapeQueueMenu } from '@/components/ScrapeQueueMenu'
 import { Loader2 } from 'lucide-react'
 
@@ -114,13 +114,13 @@ export function Library() {
 
   return (
     <div className="flex flex-col h-full">
-      <PageHeader title="Library">
+      <AppHeader>
         <ScrapeQueueMenu />
         <Button size="sm" onClick={handleScan} disabled={scanning}>
           {scanning && <Loader2 className="animate-spin" />}
           {scanning ? 'Scanning…' : 'Scan'}
         </Button>
-      </PageHeader>
+      </AppHeader>
 
       {scanResults.length > 0 && (
         <ScanQueue

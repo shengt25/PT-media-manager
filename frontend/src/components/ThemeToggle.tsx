@@ -26,7 +26,7 @@ export function ThemeToggle() {
       >
         <Icon />
       </TooltipTrigger>
-      <TooltipContent side="right">{LABEL[current]}</TooltipContent>
+      <TooltipContent side="bottom">{LABEL[current]}</TooltipContent>
     </Tooltip>
   )
 }
